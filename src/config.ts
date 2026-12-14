@@ -120,7 +120,7 @@ function whole(name: string, value: string | undefined, fallback: number, min: n
 }
 
 /** Settings from the environment; every one has a default that works from status/. */
-export function loadSettings(env: NodeJS.ProcessEnv = process.env): Settings {
+export function loadSettings(env: Record<string, string | undefined> = process.env): Settings {
   const configFile = resolve(env.STATUS_CONFIG ?? join(APP_DIR, "components.json"));
   const config = parseConfig(JSON.parse(readFileSync(configFile, "utf8")));
   return {

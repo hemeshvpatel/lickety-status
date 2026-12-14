@@ -22,7 +22,7 @@ export const STATIC_INTERVAL_MS = 5 * 60_000;
 const APP_DIR = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
 /** Settings for a static run: the usual ones, checked every 5 minutes by default. */
-export function staticSettings(env: NodeJS.ProcessEnv = process.env): Settings & { siteDir: string } {
+export function staticSettings(env: Record<string, string | undefined> = process.env): Settings & { siteDir: string } {
   const settings = loadSettings({ STATUS_INTERVAL_MS: String(STATIC_INTERVAL_MS), ...env });
   return { ...settings, siteDir: resolve(env.STATUS_SITE_DIR ?? join(APP_DIR, "site")) };
 }
