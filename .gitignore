@@ -1,0 +1,5 @@
+# The page is built by the workflow and published to Pages; never committed.
+site/
+data/*.tmp
+data/*.bad
+node_modules/

@@ -1,0 +1,60 @@
+{
+  "title": "Lickety status",
+  "site": "https://www.lickety.app",
+  "timeZone": "UTC",
+  "groups": [
+    {
+      "id": "lickety",
+      "name": "Lickety",
+      "countsTowardStatus": true,
+      "components": [
+        {
+          "id": "website",
+          "name": "Website and sign-in",
+          "description": "www.lickety.app",
+          "url": "https://www.lickety.app/",
+          "contains": "Lickety",
+          "slowMs": 4000
+        },
+        {
+          "id": "quote-form",
+          "name": "Quote form",
+          "description": "The form clients fill in to get a price",
+          "url": "https://www.lickety.app/q/demo",
+          "slowMs": 4000
+        },
+        {
+          "id": "backend",
+          "name": "Bookings, payments and the console",
+          "description": "Lickety's server (Convex)",
+          "url": "https://merry-ostrich-831.convex.site/health",
+          "contains": "\"ok\"",
+          "slowMs": 2000
+        }
+      ]
+    },
+    {
+      "id": "dev",
+      "name": "Dev site",
+      "description": "dev.lickety.app, where changes are tried before they ship. It doesn't count toward Lickety's status.",
+      "countsTowardStatus": false,
+      "components": [
+        {
+          "id": "dev-website",
+          "name": "Dev website",
+          "description": "dev.lickety.app",
+          "url": "https://dev.lickety.app/",
+          "slowMs": 6000
+        },
+        {
+          "id": "dev-backend",
+          "name": "Dev server",
+          "description": "Dev's Convex deployment",
+          "url": "https://polite-porcupine-987.convex.site/health",
+          "contains": "\"ok\"",
+          "slowMs": 3000
+        }
+      ]
+    }
+  ]
+}
