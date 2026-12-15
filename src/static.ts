@@ -2,11 +2,11 @@
  * T-117 (D-589): the status page as static files, for GitHub Pages. One run
  * checks every part once, adds the results to data/checks.json (90 days, kept
  * small) and writes the page to site/: index.html, api.json and favicon.svg.
- * The lickety-status repo's workflow runs it every 5 minutes, commits
+ * The lickety-status repo's workflow runs it every hour (D-608), commits
  * data/checks.json back and publishes site/ (README.md, "GitHub Pages").
  *
  * The same check, history, incidents and page as the server (round.ts); only
- * the interval differs: 5 minutes unless STATUS_INTERVAL_MS says otherwise.
+ * the interval differs: an hour unless STATUS_INTERVAL_MS says otherwise.
  *
  *   npm run static
  */
@@ -18,10 +18,10 @@ import { FAVICON, renderPage } from "./page.ts";
 import { apiBody, checkRound, currentView, type Deps } from "./round.ts";
 import { loadData, saveData } from "./store.ts";
 
-export const STATIC_INTERVAL_MS = 5 * 60_000;
+export const STATIC_INTERVAL_MS = 60 * 60_000;
 const APP_DIR = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
-/** Settings for a static run: the usual ones, checked every 5 minutes by default. */
+/** Settings for a static run: the usual ones, checked every hour by default. */
 export function staticSettings(env: Record<string, string | undefined> = process.env): Settings & { siteDir: string } {
   const settings = loadSettings({ STATUS_INTERVAL_MS: String(STATIC_INTERVAL_MS), ...env });
   return { ...settings, siteDir: resolve(env.STATUS_SITE_DIR ?? join(APP_DIR, "site")) };

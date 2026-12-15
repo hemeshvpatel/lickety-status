@@ -16,6 +16,12 @@ export type Component = {
   contains?: string;
   /** Slower than this (ms) shows the part as slow. */
   slowMs: number;
+  /**
+   * The address a visitor's browser reads for the page's live check. It must
+   * let the status page read it (CORS), like Convex's and lickety.app's
+   * /health. Without it the browser can only tell whether `url` answers at all.
+   */
+  browserUrl?: string;
 };
 
 export type Group = {
@@ -57,6 +63,19 @@ function text(v: unknown, where: string, optional = false): string | undefined {
   return v;
 }
 
+function webAddress(v: unknown, where: string, optional = false): string | undefined {
+  const url = text(v, where, optional);
+  if (url === undefined) return undefined;
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    fail(`${where} "${url}" isn't a web address`);
+  }
+  if (parsed.protocol !== "https:" && parsed.protocol !== "http:") fail(`${where} must start with https://`);
+  return url;
+}
+
 /** Checks a parsed components.json and fills in defaults. */
 export function parseConfig(raw: unknown): Config {
   if (!raw || typeof raw !== "object") fail("must be a JSON object");
@@ -82,14 +101,8 @@ export function parseConfig(raw: unknown): Config {
       if (!ID.test(cid)) fail(`${cw}.id "${cid}" may use only a-z, 0-9 and -`);
       if (seen.has(cid)) fail(`${cw}.id "${cid}" is used twice`);
       seen.add(cid);
-      const url = text(cr.url, `${cw}.url`)!;
-      let parsed: URL;
-      try {
-        parsed = new URL(url);
-      } catch {
-        fail(`${cw}.url "${url}" isn't a web address`);
-      }
-      if (parsed.protocol !== "https:" && parsed.protocol !== "http:") fail(`${cw}.url must start with https://`);
+      const url = webAddress(cr.url, `${cw}.url`)!;
+      const browserUrl = webAddress(cr.browserUrl, `${cw}.browserUrl`, true);
       const slowMs = cr.slowMs === undefined ? 3000 : cr.slowMs;
       if (typeof slowMs !== "number" || !Number.isInteger(slowMs) || slowMs < 100) fail(`${cw}.slowMs must be a whole number of milliseconds, 100 or more`);
       return {
@@ -99,6 +112,7 @@ export function parseConfig(raw: unknown): Config {
         url,
         contains: text(cr.contains, `${cw}.contains`, true),
         slowMs,
+        ...(browserUrl ? { browserUrl } : {}),
       };
     });
     return {

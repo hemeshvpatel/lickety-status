@@ -44,7 +44,7 @@ export type PageView = {
   site?: string;
   timeZone: string;
   now: number;
-  /** How often the parts are checked: every minute on a server, every 5 minutes on GitHub Pages. */
+  /** How often the parts are checked: every minute on a server, every hour on GitHub Pages. */
   intervalMs: number;
   state: State;
   headline: string;

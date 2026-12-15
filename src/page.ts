@@ -1,13 +1,17 @@
 /**
- * T-117 (D-589): the status page as one HTML document: no script, no web
- * fonts, no outside files, so it loads when everything else is down. Theme A
+ * T-117 (D-589): the status page as one HTML document: no web fonts, no
+ * outside files, so it loads when everything else is down. Its one small
+ * script (D-608) is a live check from the visitor's browser beside the last
+ * scheduled one; without it the page reads the same, minus the live line. Theme A
  * (Lickety's look outside client screens): neutral ground, lime for the all
  * clear, Outfit when the device has it, radius 0.45rem, light and dark from
  * the device. It refreshes itself with a meta tag, as often as it's checked
- * (every minute on a server, every 5 minutes as a static page). Links are
+ * (every minute on a server, every hour as a static page). Links are
  * relative, so it works at a domain's root or under a path such as
  * hemeshvpatel.github.io/lickety-status/.
  */
+import { createHash } from "node:crypto";
+import type { Component } from "./config.ts";
 import { escapeHtml as e, renderMarkdown } from "./markdown.ts";
 import { STATUS_WORDS, type Incident } from "./incidents.ts";
 import { downMinutes, STATE_WORDS, type ComponentView, type DayLevel, type GroupView, type PageView, type State } from "./state.ts";
@@ -77,6 +81,9 @@ summary strong{margin-left:2px}
 summary .meta{display:block;margin:0}
 details .note{padding:0 16px 16px}
 .empty{font-size:14px;color:var(--muted-fg);padding:16px}
+.live{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;font-size:14px;color:var(--muted-fg);margin-top:6px}
+.live .state{font-size:14px}
+.live-summary{font-size:14px;color:var(--muted-fg);margin:-16px 0 24px}
 footer{margin-top:40px;font-size:14px;color:var(--muted-fg)}
 footer p{margin:6px 0}
 `;
@@ -120,13 +127,67 @@ export function percent(share: number | undefined): string {
   return `${p === 100 ? "100" : p.toFixed(2)}% up`;
 }
 
-/** "every minute", "every 5 minutes". */
+/** "every minute", "every 5 minutes", "every hour". */
 export function everyWords(intervalMs: number): string {
   const s = Math.round(intervalMs / 1000);
   if (s % 60) return `every ${s} seconds`;
   const m = s / 60;
+  if (m % 60 === 0) return m === 60 ? "every hour" : `every ${m / 60} hours`;
   return m === 1 ? "every minute" : `every ${m} minutes`;
 }
+
+/**
+ * D-608: the live check. On load (and every 5 minutes while the page is open)
+ * the visitor's browser asks each part once and shows the answer beside the
+ * scheduled check. A part with a browserUrl (a /health that lets this page
+ * read it) is read: a 2xx or 3xx answer is up. Otherwise, or when that read
+ * is refused, a no-cors request tells only whether the address answers at
+ * all. No cookies, no referrer, nothing stored or sent anywhere else.
+ */
+export const LIVE_SCRIPT = `(function(){
+var cfg=JSON.parse(document.getElementById("live-config").textContent);
+var fmt=new Intl.DateTimeFormat("en-US",{timeZone:cfg.timeZone,hour:"numeric",minute:"2-digit",timeZoneName:"short"});
+var sum=document.getElementById("live-summary");
+function timed(url,mode){var c=new AbortController();var t=setTimeout(function(){c.abort()},10000);var s=performance.now();
+return fetch(url,{mode:mode,cache:"no-store",credentials:"omit",referrerPolicy:"no-referrer",signal:c.signal}).then(function(r){clearTimeout(t);return {r:r,ms:Math.round(performance.now()-s)}},function(e){clearTimeout(t);throw e})}
+function answered(p,x,word){var slow=x.ms>p.slowMs;return {state:slow?"degraded":"up",word:slow?"Slow":word,ms:x.ms}}
+function reach(p){return timed(p.url,"no-cors").then(function(x){return answered(p,x,"Answering")},function(){return {state:"down",word:"Not answering"}})}
+function check(p){if(!p.read)return reach(p);
+return timed(p.read,"cors").then(function(x){return x.r.status>=200&&x.r.status<400?answered(p,x,"Up"):{state:"down",word:"Answered "+x.r.status}},function(){return reach(p)})}
+function show(id,r){var el=document.querySelector('[data-live="'+id+'"]');if(!el)return;el.hidden=false;var st=el.querySelector(".state");st.className="state "+r.state;st.textContent=r.word;
+el.querySelector(".live-detail").textContent=r.ms===undefined?"":r.ms+" ms"}
+function run(){sum.hidden=false;sum.textContent="Checking now from your browser\u2026";
+cfg.parts.forEach(function(p){show(p.id,{state:"unknown",word:"Checking now\u2026"})});
+Promise.all(cfg.parts.map(function(p){return check(p).then(function(r){show(p.id,r);return r})})).then(function(rs){
+var bad=rs.filter(function(r){return r.state==="down"}).length;
+sum.textContent="Your browser checked just now ("+fmt.format(new Date())+"): "+(bad?bad+" of "+rs.length+" parts didn\u2019t answer.":"every part answered.")})}
+run();setInterval(run,300000)})();`;
+
+const LIVE_SCRIPT_HASH = createHash("sha256").update(LIVE_SCRIPT).digest("base64");
+
+/** The parts as the live check needs them: the page address, the readable one if any, and the slow limit. */
+function liveParts(v: PageView): { id: string; url: string; read?: string; slowMs: number }[] {
+  return v.groups.flatMap((g) => g.components.map(({ component: c }) => ({ id: c.id, url: c.url, ...(c.browserUrl ? { read: c.browserUrl } : {}), slowMs: c.slowMs })));
+}
+
+/**
+ * The page's Content-Security-Policy: inline styles, its own favicon, the one
+ * live check script by hash, and requests only to the origins it checks. The
+ * server also sends it as a header, with frame-ancestors (a meta tag can't).
+ */
+export function pageCsp(components: Pick<Component, "url" | "browserUrl">[]): string {
+  const origins = new Set<string>();
+  for (const c of components) {
+    origins.add(new URL(c.url).origin);
+    if (c.browserUrl) origins.add(new URL(c.browserUrl).origin);
+  }
+  // URL origins hold no quotes or angle brackets, so the policy goes into the meta tag as it is.
+  const connect = origins.size ? [...origins].join(" ") : "'none'";
+  return `default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; script-src 'sha256-${LIVE_SCRIPT_HASH}'; connect-src ${connect}; base-uri 'none'; form-action 'none'`;
+}
+
+/** JSON inside <script type="application/json">: "<" escaped so no text can close the element. */
+const scriptJson = (value: unknown) => JSON.stringify(value).replace(/</g, "\\u003c");
 
 function bars(c: ComponentView, intervalMs: number): string {
   const outageDays = c.days.filter((d) => d.level === "degraded" || d.level === "down").length;
@@ -147,6 +208,7 @@ function part(c: ComponentView, timeZone: string, intervalMs: number): string {
 <div class="part-head"><div><div class="part-name">${e(c.component.name)}</div>${c.component.description ? `<div class="part-desc">${e(c.component.description)}</div>` : ""}</div>
 <span class="state ${c.state}">${STATE_WORDS[c.state]}</span></div>
 <div class="part-detail">${e(c.detail)}${e(since)}</div>
+<div class="live" data-live="${e(c.component.id)}" hidden>Right now from your browser: <span class="state unknown">Checking now…</span><span class="live-detail"></span></div>
 ${bars(c, intervalMs)}
 </div>`;
 }
@@ -179,9 +241,6 @@ function pastIncident(i: Incident, v: PageView, names: Map<string, string>): str
 </details>`;
 }
 
-/** The server also sends this as a header (with frame-ancestors, which a meta tag can't set); a static host only has the tag. */
-const CSP_META = "default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; base-uri 'none'; form-action 'none'";
-
 export function renderPage(v: PageView): string {
   const names = new Map(v.groups.flatMap((g) => g.components.map((c) => [c.component.id, c.component.name] as const)));
   const every = everyWords(v.intervalMs);
@@ -196,7 +255,7 @@ export function renderPage(v: PageView): string {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="refresh" content="${refresh}">
-<meta http-equiv="Content-Security-Policy" content="${CSP_META}">
+<meta http-equiv="Content-Security-Policy" content="${pageCsp(v.groups.flatMap((g) => g.components.map((c) => c.component)))}">
 <title>${e(v.headline)} · ${e(v.title)}</title>
 <meta name="description" content="Whether Lickety is working right now, and any problems in the last 90 days.">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
@@ -208,6 +267,7 @@ export function renderPage(v: PageView): string {
 <main>
 <div class="banner ${v.state}" role="status">${ICON[v.state]}<h1>${e(v.headline)}</h1></div>
 <p class="checked">${e(checked)}</p>
+<p class="live-summary" id="live-summary" role="status" hidden></p>
 ${
   v.open.length
     ? `<section aria-labelledby="open"><h2 id="open" class="section-title">What's happening</h2>${v.open.map((i) => openIncident(i, v, names)).join("\n")}</section>`
@@ -223,6 +283,8 @@ ${v.past.length ? v.past.map((i) => pastIncident(i, v, names)).join("\n") : `<di
 <p>Times are in ${e(v.timeZone)}. A day's bar is amber after a short outage and red after 30 minutes or more down. For tools: <a href="api.json">api.json</a>.</p>
 </footer>
 </div>
+<script type="application/json" id="live-config">${scriptJson({ timeZone: v.timeZone, parts: liveParts(v) })}</script>
+<script>${LIVE_SCRIPT}</script>
 </body>
 </html>`;
 }

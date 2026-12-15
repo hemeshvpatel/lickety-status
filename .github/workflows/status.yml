@@ -2,15 +2,18 @@
 # lickety-status repo as .github/workflows/status.yml by lickety's
 # status/publish.sh; edit it there, in lickety, not here.
 #
-# Every 5 minutes (GitHub may run it a few minutes late): check each part once,
-# commit the history (data/checks.json) back, and publish site/ to Pages.
+# Every hour: check each part once, commit the history (data/checks.json)
+# back, and publish site/ to Pages. GitHub's own schedule below has never
+# fired for this repo, so Lickety's Vercel cron (app/api/cron/status-check,
+# D-608) starts this workflow on the hour through workflow_dispatch; the
+# schedule stays in case GitHub starts it (a second run just queues).
 # Also on demand (Actions > Status > Run workflow) and when an incident file or
 # components.json is pushed. No secrets: the checks are plain public GETs.
 name: Status
 
 on:
   schedule:
-    - cron: "*/5 * * * *"
+    - cron: "0 * * * *"
   workflow_dispatch:
   push:
     branches: [main]

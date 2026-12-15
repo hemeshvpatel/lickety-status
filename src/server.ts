@@ -3,7 +3,7 @@
  * dependencies: every minute it checks each part in components.json, keeps
  * the results in data/checks.json, and serves the page.
  *
- *   GET /          the page (HTML, no script)
+ *   GET /          the page (HTML; its one script is the live check, D-608)
  *   GET /api.json  the same, for tools
  *   GET /healthz   "ok" while this program runs (for the host's own check)
  *
@@ -12,13 +12,13 @@
  */
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { fileURLToPath } from "node:url";
-import { loadSettings, type Settings } from "./config.ts";
-import { FAVICON, renderPage } from "./page.ts";
+import { allComponents, loadSettings, type Settings } from "./config.ts";
+import { FAVICON, pageCsp, renderPage } from "./page.ts";
 import { apiBody, checkRound, currentView, type Deps } from "./round.ts";
 import { loadData, saveData, type Data } from "./store.ts";
 
 const SECURITY_HEADERS = {
-  "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+  "Content-Security-Policy": "default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
   "X-Content-Type-Options": "nosniff",
   "Referrer-Policy": "no-referrer",
   "X-Frame-Options": "DENY",
@@ -58,8 +58,10 @@ export function createStatusApp(settings: Settings, deps: Deps = {}): StatusApp 
 
   const view = () => currentView(settings, data, now());
 
-  const send = (req: IncomingMessage, res: ServerResponse, status: number, type: string, body: string, cache = "no-cache") => {
-    res.writeHead(status, { ...SECURITY_HEADERS, "Content-Type": type, "Cache-Control": cache, "Content-Length": Buffer.byteLength(body) });
+  // The page's own policy (its live check script and the origins it asks), plus frame-ancestors.
+  const pageHeaders = { "Content-Security-Policy": `${pageCsp(allComponents(settings.config))}; frame-ancestors 'none'` };
+  const send = (req: IncomingMessage, res: ServerResponse, status: number, type: string, body: string, cache = "no-cache", extra: Record<string, string> = {}) => {
+    res.writeHead(status, { ...SECURITY_HEADERS, ...extra, "Content-Type": type, "Cache-Control": cache, "Content-Length": Buffer.byteLength(body) });
     res.end(req.method === "HEAD" ? undefined : body);
   };
 
@@ -67,7 +69,7 @@ export function createStatusApp(settings: Settings, deps: Deps = {}): StatusApp 
     if (req.method !== "GET" && req.method !== "HEAD") return send(req, res, 405, "text/plain; charset=utf-8", "Only GET\n");
     const path = new URL(req.url ?? "/", "http://status").pathname;
     try {
-      if (path === "/" || path === "/index.html") return send(req, res, 200, "text/html; charset=utf-8", renderPage(view().view));
+      if (path === "/" || path === "/index.html") return send(req, res, 200, "text/html; charset=utf-8", renderPage(view().view), "no-cache", pageHeaders);
       if (path === "/api.json") {
         const { view: v, problems } = view();
         return send(req, res, 200, "application/json", apiBody(v, problems));

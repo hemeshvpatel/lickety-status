@@ -4,7 +4,7 @@ Whether [Lickety](https://www.lickety.app) is working right now, with 90 days of
 
 **The page:** https://hemeshvpatel.github.io/lickety-status
 
-It runs on GitHub, apart from Lickety's own hosting, so it stays up when Lickety doesn't. Every 5 minutes a GitHub Actions workflow checks each part once with a plain web request, saves the result to `data/checks.json` and publishes the page with GitHub Pages. It uses no secrets and no outside service.
+It runs on GitHub, apart from Lickety's own hosting, so it stays up when Lickety doesn't. Every hour a GitHub Actions workflow checks each part once with a plain web request, saves the result to `data/checks.json` and publishes the page with GitHub Pages. Lickety starts the workflow on the hour (GitHub's own schedule never fired for this repo). When you open the page, your browser also checks each part right then and shows the answer beside the last hourly check. The page uses no secrets and no outside service.
 
 ## What it checks
 

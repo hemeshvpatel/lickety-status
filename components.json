@@ -14,6 +14,7 @@
           "description": "www.lickety.app",
           "url": "https://www.lickety.app/",
           "contains": "Lickety",
+          "browserUrl": "https://www.lickety.app/api/health",
           "slowMs": 4000
         },
         {
@@ -29,6 +30,7 @@
           "description": "Lickety's server (Convex)",
           "url": "https://merry-ostrich-831.convex.site/health",
           "contains": "\"ok\"",
+          "browserUrl": "https://merry-ostrich-831.convex.site/health",
           "slowMs": 2000
         }
       ]
@@ -44,6 +46,7 @@
           "name": "Dev website",
           "description": "dev.lickety.app",
           "url": "https://dev.lickety.app/",
+          "browserUrl": "https://dev.lickety.app/api/health",
           "slowMs": 6000
         },
         {
@@ -52,6 +55,7 @@
           "description": "Dev's Convex deployment",
           "url": "https://polite-porcupine-987.convex.site/health",
           "contains": "\"ok\"",
+          "browserUrl": "https://polite-porcupine-987.convex.site/health",
           "slowMs": 3000
         }
       ]
