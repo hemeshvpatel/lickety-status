@@ -56,7 +56,10 @@ export function apiBody(v: PageView, problems: { file: string; problem: string }
         detail: c.detail,
         lastCheckAt: c.lastCheckAt ? new Date(c.lastCheckAt).toISOString() : null,
         lastMs: c.lastMs ?? null,
+        // Null below MIN_UPTIME_CHECKS; the share counts only the checks that ran (checks90d, on daysChecked90d days).
         uptime90d: c.uptime ?? null,
+        checks90d: c.checks,
+        daysChecked90d: c.daysChecked,
       })),
     })),
     openIncidents: v.open.map((i) => ({ id: i.slug, title: i.title, status: i.status, impact: i.impact, components: i.components, startedAt: new Date(i.startedAt).toISOString() })),

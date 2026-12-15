@@ -122,9 +122,21 @@ export function minutesWords(minutes: number): string {
 }
 
 export function percent(share: number | undefined): string {
-  if (share === undefined) return "No data yet";
+  if (share === undefined) return "Not enough data yet";
   const p = Math.floor(share * 10_000) / 100;
   return `${p === 100 ? "100" : p.toFixed(2)}% up`;
+}
+
+/**
+ * A part's uptime in words, over only the days its checks ran: "99.50% up
+ * over the 3 days checked", "100% up in 90 days" once every day was checked,
+ * "Not enough data yet" below MIN_UPTIME_CHECKS, "No checks yet" with none.
+ */
+export function uptimeWords(c: Pick<ComponentView, "uptime" | "checks" | "daysChecked" | "days">): string {
+  if (c.checks === 0) return "No checks yet";
+  if (c.uptime === undefined) return "Not enough data yet";
+  if (c.daysChecked >= c.days.length) return `${percent(c.uptime)} in ${c.days.length} days`;
+  return `${percent(c.uptime)} over the ${c.daysChecked} day${c.daysChecked === 1 ? "" : "s"} checked`;
 }
 
 /** "every minute", "every 5 minutes", "every hour". */
@@ -191,7 +203,7 @@ const scriptJson = (value: unknown) => JSON.stringify(value).replace(/</g, "\\u0
 
 function bars(c: ComponentView, intervalMs: number): string {
   const outageDays = c.days.filter((d) => d.level === "degraded" || d.level === "down").length;
-  const label = `Last 90 days: ${percent(c.uptime)}${outageDays ? `, ${outageDays} day${outageDays === 1 ? "" : "s"} with an outage` : ""}.`;
+  const label = `Last 90 days: ${uptimeWords(c)}${outageDays ? `, ${outageDays} day${outageDays === 1 ? "" : "s"} with an outage` : ""}. Days with no checks are grey and don't count.`;
   const spans = c.days
     .map(({ key, level, day }) => {
       const extra = day && day.down ? `, down ${minutesWords(downMinutes(day, intervalMs))}` : day && day.fails ? `, ${day.fails} missed check${day.fails === 1 ? "" : "s"}` : "";
@@ -199,7 +211,7 @@ function bars(c: ComponentView, intervalMs: number): string {
     })
     .join("");
   return `<div class="bars" role="img" aria-label="${e(label)}">${spans}</div>
-<div class="scale" aria-hidden="true"><span class="n90">90 days ago</span><span class="n30">30 days ago</span><span>${e(c.uptime === undefined ? percent(c.uptime) : `${percent(c.uptime)} in 90 days`)}</span><span>Today</span></div>`;
+<div class="scale" aria-hidden="true"><span class="n90">90 days ago</span><span class="n30">30 days ago</span><span>${e(uptimeWords(c))}</span><span>Today</span></div>`;
 }
 
 function part(c: ComponentView, timeZone: string, intervalMs: number): string {
@@ -244,9 +256,10 @@ function pastIncident(i: Incident, v: PageView, names: Map<string, string>): str
 export function renderPage(v: PageView): string {
   const names = new Map(v.groups.flatMap((g) => g.components.map((c) => [c.component.id, c.component.name] as const)));
   const every = everyWords(v.intervalMs);
-  const checked = v.lastCheckAt
-    ? `Checked ${every}. Last check ${when(v.lastCheckAt, v.timeZone)}.`
-    : `Checked ${every}. The first check is on its way.`;
+  // v1.3.76: how it's checked, in plain words: the scheduled check from outside Lickety (hourly on
+  // GitHub Pages, every minute on a server) is the record; the visitor's browser adds a live check.
+  const last = v.lastCheckAt ? `last check ${when(v.lastCheckAt, v.timeZone)}` : "the first check is on its way";
+  const checked = `Checked from outside Lickety ${every}; ${last}. Your browser also checks each part live when you open this page, and every 5 minutes while it stays open.`;
   const refresh = Math.max(60, Math.round(v.intervalMs / 1000));
   const site = v.site ? `<a class="site" href="${e(v.site)}">${e(new URL(v.site).host)}</a>` : "";
   return `<!DOCTYPE html>
@@ -280,7 +293,7 @@ ${v.past.length ? v.past.map((i) => pastIncident(i, v, names)).join("\n") : `<di
 </main>
 <footer>
 <p>This page is hosted apart from Lickety, so it stays up when Lickety doesn't.</p>
-<p>Times are in ${e(v.timeZone)}. A day's bar is amber after a short outage and red after 30 minutes or more down. For tools: <a href="api.json">api.json</a>.</p>
+<p>Times are in ${e(v.timeZone)}. A day's bar is amber after a short outage and red after 30 minutes or more down; grey means no checks ran that day, and those days don't count toward uptime. For tools: <a href="api.json">api.json</a>.</p>
 </footer>
 </div>
 <script type="application/json" id="live-config">${scriptJson({ timeZone: v.timeZone, parts: liveParts(v) })}</script>

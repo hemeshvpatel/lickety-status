@@ -1,7 +1,7 @@
 {
   "name": "lickety-status",
   "private": true,
-  "description": "Lickety's status page (T-117). Runs apart from Lickety's Vercel and Convex: on GitHub Pages (npm run static, every 5 minutes) or its own server (npm start). No dependencies.",
+  "description": "Lickety's status page (T-117). Runs apart from Lickety's Vercel and Convex: on GitHub Pages (npm run static, every hour) or its own server (npm start). No dependencies.",
   "type": "module",
   "engines": { "node": ">=22.6" },
   "scripts": {

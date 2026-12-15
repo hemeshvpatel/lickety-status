@@ -12,6 +12,14 @@ export type DayLevel = "none" | "up" | "degraded" | "down";
 
 /** Minutes in an outage before a day's bar turns red; fewer makes it amber. */
 export const DOWN_DAY_MINUTES = 30;
+/**
+ * Checks a part needs in its 90 days before the page shows an uptime share
+ * (v1.3.76). Below it the page says "Not enough data yet": a handful of
+ * checks (4 checks, 3 failed while /health wasn't deployed yet) read as
+ * "25.00% up in 90 days". 24 is one full day of the hourly check on GitHub
+ * Pages.
+ */
+export const MIN_UPTIME_CHECKS = 24;
 /** Missed checks before the page stops trusting the last result (the checker itself may be stuck). */
 export const STALE_AFTER_CHECKS = 5;
 
@@ -33,7 +41,11 @@ export type ComponentView = {
   since?: number;
   lastCheckAt?: number;
   lastMs?: number;
+  /** Share of checks not in an outage; undefined below MIN_UPTIME_CHECKS. */
   uptime?: number;
+  /** Checks that ran in the 90 days, and the days with at least one: the only periods the share counts. */
+  checks: number;
+  daysChecked: number;
   days: { key: string; level: DayLevel; day?: Day }[];
 };
 
@@ -64,16 +76,27 @@ export function dayLevel(day: Day | undefined, intervalMs = 60_000): DayLevel {
   return "up";
 }
 
-/** Share of checks not in an outage, over the days given; undefined with no checks. */
-export function uptime(days: (Day | undefined)[]): number | undefined {
+/** Checks that ran and days with any, over the days given. A day with no checks counts for nothing, never as down. */
+export function checkedSpan(days: (Day | undefined)[]): { checks: number; down: number; daysChecked: number } {
   let checks = 0;
   let down = 0;
+  let daysChecked = 0;
   for (const d of days) {
-    if (!d) continue;
+    if (!d || d.checks === 0) continue;
     checks += d.checks;
-    down += d.down;
+    down += Math.min(d.down, d.checks);
+    daysChecked++;
   }
-  return checks ? (checks - Math.min(down, checks)) / checks : undefined;
+  return { checks, down, daysChecked };
+}
+
+/**
+ * Share of the checks that ran which weren't in an outage, over the days
+ * given; undefined below MIN_UPTIME_CHECKS (too few to say).
+ */
+export function uptime(days: (Day | undefined)[]): number | undefined {
+  const { checks, down } = checkedSpan(days);
+  return checks >= MIN_UPTIME_CHECKS ? (checks - down) / checks : undefined;
 }
 
 export function componentState(r: ComponentRecord | undefined, c: Component, now: number, intervalMs: number): { state: State; detail: string } {
@@ -113,6 +136,7 @@ export function buildView(opts: { config: Config; data: Data; incidents: Inciden
       const incidentState = worst(open.filter((i) => i.components.includes(c.id)).map((i) => IMPACT_STATE[i.impact]));
       const shown = open.some((i) => i.components.includes(c.id)) ? worst([state === "unknown" ? "up" : state, incidentState]) : state;
       const days = keys.map((key) => ({ key, level: dayLevel(r?.days[key], intervalMs), day: r?.days[key] }));
+      const span = checkedSpan(days.map((d) => d.day));
       return {
         component: c,
         state: shown,
@@ -121,6 +145,8 @@ export function buildView(opts: { config: Config; data: Data; incidents: Inciden
         lastCheckAt: r?.last?.at,
         lastMs: r?.last?.ms,
         uptime: uptime(days.map((d) => d.day)),
+        checks: span.checks,
+        daysChecked: span.daysChecked,
         days,
       };
     });
